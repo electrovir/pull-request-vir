@@ -94,7 +94,7 @@ export const reviewRuleWithoutOverridesShape = defineShape({
      * require that many of them.
      *
      * If the pull request's author is one of the listed users, no more than all of the other users
-     * are required. Assignees are still required.
+     * are required. Assignees who aren't the author still count like any other user.
      *
      * @default 'all'
      */

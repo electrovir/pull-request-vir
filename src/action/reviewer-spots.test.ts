@@ -164,6 +164,21 @@ describe(countMissingApprovals.name, () => {
             expect: 0,
         },
         {
+            it: 'keeps the configured count when the author is not a user',
+            input: {
+                rule: {
+                    ...sharedBackupRule,
+                    required: 3,
+                },
+                reviews: {
+                    a: true,
+                    b: true,
+                },
+                author: 'author',
+            },
+            expect: 1,
+        },
+        {
             it: 'still requires everyone else when the author is a user',
             input: {
                 rule: {
