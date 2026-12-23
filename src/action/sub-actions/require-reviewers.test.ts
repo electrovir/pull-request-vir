@@ -357,6 +357,31 @@ describe(requireReviewers.name, () => {
             throws: undefined,
         },
         {
+            it: 'still requires an assignee who is not the author',
+            input: {
+                rules: [
+                    {
+                        autoAdd: true,
+                        required: 'all',
+                        users: [
+                            'a',
+                            'b',
+                        ],
+                    },
+                ],
+                reviews: {
+                    b: true,
+                },
+                author: 'someone-else',
+                assignees: [
+                    'a',
+                ],
+            },
+            throws: {
+                matchConstructor: SilentError,
+            },
+        },
+        {
             it: 'does not let a skipped appliesTo rule suppress a fallback rule',
             input: {
                 rules: [

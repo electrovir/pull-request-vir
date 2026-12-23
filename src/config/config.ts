@@ -93,6 +93,9 @@ export const reviewRuleWithoutOverridesShape = defineShape({
      * How many of the listed users are required. Use `'all'` to require all of them or a number to
      * require that many of them.
      *
+     * If the pull request's author is one of the listed users, no more than all of the other users
+     * are required. Assignees are still required.
+     *
      * @default 'all'
      */
     required: optionalShape(unionShape(exactShape('all'), 1)),

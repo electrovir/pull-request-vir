@@ -103,10 +103,14 @@ type MissingApprovalsParams = Readonly<{
 /** How many more approvals the rule needs. Zero when the rule is satisfied. */
 export function countMissingApprovals({rule, reviews, author}: MissingApprovalsParams) {
     const spots = determineReviewerSpots(rule, author);
-    const requiredCount =
+    const configuredCount =
         rule.required == undefined || rule.required === 'all'
             ? rule.users?.length || 0
             : rule.required;
+    /** GitHub doesn't let authors approve their own pull requests. */
+    const requiredCount = rule.users?.includes(author)
+        ? Math.min(configuredCount, spots.length)
+        : configuredCount;
 
     /** Takes into account manually added reviewers when `autoAdd` is turned off. */
     const actualRequiredCount = rule.autoAdd

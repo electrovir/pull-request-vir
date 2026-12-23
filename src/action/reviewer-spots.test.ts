@@ -150,6 +150,32 @@ describe(countMissingApprovals.name, () => {
             expect: 1,
         },
         {
+            it: 'does not require an approval from the author',
+            input: {
+                rule: {
+                    ...sharedBackupRule,
+                    required: 'all',
+                },
+                reviews: {
+                    b: true,
+                },
+                author: 'a',
+            },
+            expect: 0,
+        },
+        {
+            it: 'still requires everyone else when the author is a user',
+            input: {
+                rule: {
+                    ...sharedBackupRule,
+                    required: 2,
+                },
+                reviews: {},
+                author: 'a',
+            },
+            expect: 1,
+        },
+        {
             it: 'requires nothing without autoAdd when nobody was added',
             input: {
                 rule: {
