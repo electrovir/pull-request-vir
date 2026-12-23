@@ -1,6 +1,7 @@
 import {check} from '@augment-vir/assert';
 import {type SelectFrom} from '@augment-vir/common';
 import {type PullRequestReviews, type ReviewRule, type ScriptParams} from '../config/config.js';
+import {determineReviewerSpots} from './reviewer-spots.js';
 
 /**
  * Pull request details that every review rule is evaluated against.
@@ -133,7 +134,8 @@ export function isRuleActive(rawRule: Readonly<ReviewRule>, context: ReviewRuleC
 
 /**
  * Determines whether a rule contributes reviewers to the pull request: it is matched by code
- * ownership and either auto-adds its users or already has requested reviewers among its users.
+ * ownership and either auto-adds its users or already has requested reviewers among its users and
+ * their backups.
  */
 export function doesRuleAddReviewers({
     rawRule,
@@ -159,13 +161,13 @@ export function doesRuleAddReviewers({
         return false;
     }
 
-    const relevantUsers = rule.users.filter((user) => user !== author);
+    const spots = determineReviewerSpots(rule, author);
 
-    if (!relevantUsers.length) {
+    if (!spots.length) {
         return false;
     } else if (rule.autoAdd) {
         return true;
     } else {
-        return relevantUsers.some((user) => user in reviews);
+        return spots.some((spot) => spot.reviewers.some((reviewer) => reviewer in reviews));
     }
 }

@@ -1,10 +1,12 @@
-import {describe, itCases} from '@augment-vir/test';
+import {assert} from '@augment-vir/assert';
+import {describe, it, itCases} from '@augment-vir/test';
 import {
     type CodeOwners,
     type PullRequestReviews,
     type PullRequestVirConfig,
 } from '../../config/config.js';
 import {SilentError} from '../../silent.error.js';
+import {sanitizeConfig} from '../load-config.js';
 import {requireReviewers} from './require-reviewers.js';
 
 describe(requireReviewers.name, () => {
@@ -15,6 +17,7 @@ describe(requireReviewers.name, () => {
         assignees = [],
         changedFiles = [],
         codeOwners = {},
+        requestReviewers = () => {},
     }: Readonly<{
         rules: NonNullable<PullRequestVirConfig['reviewRules']>;
         reviews: Readonly<PullRequestReviews>;
@@ -22,6 +25,7 @@ describe(requireReviewers.name, () => {
         assignees?: string[];
         changedFiles?: string[];
         codeOwners?: Readonly<CodeOwners>;
+        requestReviewers?: (params: Readonly<{reviewers: string[]}>) => void;
     }>) {
         await requireReviewers({
             config: {
@@ -40,10 +44,7 @@ describe(requireReviewers.name, () => {
                                 }),
                             };
                         }) as any,
-                        requestReviewers: (() => {
-                            // this return value is not used
-                            return undefined;
-                        }) as any,
+                        requestReviewers: requestReviewers as any,
                     },
                 },
             },
@@ -388,5 +389,249 @@ describe(requireReviewers.name, () => {
                 matchConstructor: SilentError,
             },
         },
+        {
+            it: 'skips a fallback rule when only a backup was added to another rule',
+            input: {
+                rules: [
+                    {
+                        required: 1,
+                        users: [
+                            'x',
+                        ],
+                        backups: {
+                            x: [
+                                'x-backup',
+                            ],
+                        },
+                    },
+                    {
+                        autoAdd: true,
+                        isFallback: true,
+                        required: 1,
+                        codeOwns: {
+                            paths: [
+                                'src/',
+                            ],
+                        },
+                        users: [
+                            'a',
+                        ],
+                    },
+                ],
+                reviews: {
+                    'x-backup': true,
+                },
+            },
+            throws: undefined,
+        },
     ]);
+
+    it('requests users but never their backups', async () => {
+        const requested: string[][] = [];
+
+        await assert.throws(
+            testRequireReviewers({
+                rules: [
+                    {
+                        autoAdd: true,
+                        required: 2,
+                        users: [
+                            'a',
+                            'b',
+                        ],
+                        backups: {
+                            a: [
+                                'a-backup',
+                            ],
+                        },
+                    },
+                ],
+                reviews: {},
+                requestReviewers({reviewers}) {
+                    requested.push(reviewers);
+                },
+            }),
+            {
+                matchConstructor: SilentError,
+            },
+        );
+
+        assert.deepEquals(requested, [
+            [
+                'a',
+                'b',
+            ],
+        ]);
+    });
+
+    describe('with backups and user overrides', () => {
+        async function testWithUserOverrides({
+            author,
+            reviews,
+        }: Readonly<{
+            author: string;
+            reviews: Readonly<PullRequestReviews>;
+        }>) {
+            await testRequireReviewers({
+                rules:
+                    sanitizeConfig({
+                        reviewRules: [
+                            {
+                                autoAdd: true,
+                                required: 2,
+                                users: [
+                                    'a',
+                                    'b',
+                                ],
+                                backups: {
+                                    a: [
+                                        'a-backup',
+                                    ],
+                                },
+                                userOverrides: {
+                                    a: {
+                                        required: 1,
+                                        users: [
+                                            'b',
+                                        ],
+                                    },
+                                    b: {
+                                        required: 1,
+                                        users: [
+                                            'a',
+                                        ],
+                                    },
+                                },
+                            },
+                        ],
+                    }).reviewRules || [],
+                reviews,
+                author,
+            });
+        }
+
+        const failure = {
+            throws: {
+                matchConstructor: SilentError,
+            },
+        };
+        const success = {
+            throws: undefined,
+        };
+
+        itCases(testWithUserOverrides, [
+            {
+                it: 'bot author: passes with both users',
+                input: {
+                    author: 'bot',
+                    reviews: {
+                        a: true,
+                        b: true,
+                    },
+                },
+                ...success,
+            },
+            {
+                it: 'bot author: passes with a backup and the other user',
+                input: {
+                    author: 'bot',
+                    reviews: {
+                        'a-backup': true,
+                        b: true,
+                    },
+                },
+                ...success,
+            },
+            {
+                it: 'bot author: fails with a user and their own backup',
+                input: {
+                    author: 'bot',
+                    reviews: {
+                        a: true,
+                        'a-backup': true,
+                    },
+                },
+                ...failure,
+            },
+            {
+                it: 'bot author: fails with only the user that has no backup',
+                input: {
+                    author: 'bot',
+                    reviews: {
+                        b: true,
+                    },
+                },
+                ...failure,
+            },
+            {
+                it: 'author with a backed up reviewer: passes with the user',
+                input: {
+                    author: 'b',
+                    reviews: {
+                        a: true,
+                    },
+                },
+                ...success,
+            },
+            {
+                it: 'author with a backed up reviewer: passes with the backup',
+                input: {
+                    author: 'b',
+                    reviews: {
+                        'a-backup': true,
+                    },
+                },
+                ...success,
+            },
+            {
+                it: 'author with a backed up reviewer: fails without approvals',
+                input: {
+                    author: 'b',
+                    reviews: {},
+                },
+                ...failure,
+            },
+            {
+                it: 'backed up author: passes with the other user',
+                input: {
+                    author: 'a',
+                    reviews: {
+                        b: true,
+                    },
+                },
+                ...success,
+            },
+            {
+                it: 'backed up author: fails with only their backup',
+                input: {
+                    author: 'a',
+                    reviews: {
+                        'a-backup': true,
+                    },
+                },
+                ...failure,
+            },
+            {
+                it: 'backup author: passes with both users',
+                input: {
+                    author: 'a-backup',
+                    reviews: {
+                        a: true,
+                        b: true,
+                    },
+                },
+                ...success,
+            },
+            {
+                it: 'backup author: fails with only the other user',
+                input: {
+                    author: 'a-backup',
+                    reviews: {
+                        b: true,
+                    },
+                },
+                ...failure,
+            },
+        ]);
+    });
 });

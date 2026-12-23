@@ -4,6 +4,8 @@ import {
     ensureErrorAndPrependMessage,
     extractErrorMessage,
     filterObject,
+    getObjectTypedKeys,
+    getObjectTypedValues,
     log,
     mapObject,
     mapObjectValues,
@@ -61,6 +63,14 @@ export async function loadConfig(repoDir: string): Promise<PullRequestVirConfig>
         throw new SilentError();
     }
 
+    const unknownBackupKeys = findUnknownBackupKeys(sanitizedConfig);
+
+    if (unknownBackupKeys.length) {
+        log.warning(
+            `Ignoring backups for usernames that aren't in their rule's users: ${unknownBackupKeys.join(', ')}`,
+        );
+    }
+
     return sanitizedConfig;
 }
 
@@ -102,21 +112,9 @@ export function sanitizeConfig(rawConfig: PullRequestVirConfig): PullRequestVirC
         ...pullRequestVirConfigShape.default,
         ...sanitizedConfig,
         reviewRules: (sanitizedConfig.reviewRules || []).map((reviewRule): ReviewRule => {
-            const sanitizedRuleWithoutOverrides: ReviewRuleWithoutOverrides = {
-                ...omitObjectKeys(reviewRule, ['userOverrides']),
-                users: removeDuplicates(reviewRule.users || []).filter(check.isTruthy),
-                appliesTo: removeDuplicates(reviewRule.appliesTo || []).filter(check.isTruthy),
-                codeOwns: reviewRule.codeOwns
-                    ? mapObjectValues(reviewRule.codeOwns, (key, paths) => {
-                          return paths.filter((path) => {
-                              return (
-                                  path && (check.isString(path) || check.instanceOf(path, RegExp))
-                              );
-                          });
-                      })
-                    : undefined,
-                required: reviewRule.required ?? 'all',
-            };
+            const sanitizedRuleWithoutOverrides = sanitizeRuleWithoutOverrides(
+                omitObjectKeys(reviewRule, ['userOverrides']),
+            );
             return {
                 ...sanitizedRuleWithoutOverrides,
                 userOverrides: sanitizeUserOverrides(
@@ -126,6 +124,53 @@ export function sanitizeConfig(rawConfig: PullRequestVirConfig): PullRequestVirC
             };
         }),
     };
+}
+
+function sanitizeRuleWithoutOverrides(
+    rule: Readonly<ReviewRuleWithoutOverrides>,
+): ReviewRuleWithoutOverrides {
+    return {
+        ...rule,
+        users: sanitizeUsernames(rule.users),
+        backups: mapObjectValues(rule.backups || {}, (user, backups) => sanitizeUsernames(backups)),
+        appliesTo: sanitizeUsernames(rule.appliesTo),
+        codeOwns: rule.codeOwns
+            ? mapObjectValues(rule.codeOwns, (key, paths) => {
+                  return paths.filter((path) => {
+                      return path && (check.isString(path) || check.instanceOf(path, RegExp));
+                  });
+              })
+            : undefined,
+        required: rule.required ?? 'all',
+    };
+}
+
+/** Finds `backups` keys that aren't in the `users` of their rule or of any of its overrides. */
+export function findUnknownBackupKeys({
+    reviewRules,
+}: Readonly<Pick<PullRequestVirConfig, 'reviewRules'>>) {
+    return removeDuplicates(
+        (reviewRules || []).flatMap((rule) => {
+            const variants = [
+                rule,
+                ...getObjectTypedValues(rule.userOverrides || {}),
+            ];
+            const users = variants.flatMap((variant) => variant.users || []);
+
+            return variants
+                .flatMap((variant) => getObjectTypedKeys(variant.backups || {}))
+                .filter((user) => !users.includes(user));
+        }),
+    );
+}
+
+function sanitizeUsernames(usernames: ReadonlyArray<string> | undefined) {
+    if (usernames && !check.isArray(usernames)) {
+        /** Leaves invalid config values for the shape validation to report. */
+        return usernames;
+    }
+
+    return removeDuplicates(usernames || []).filter(check.isTruthy);
 }
 
 function sanitizeUserOverrides(
@@ -139,7 +184,7 @@ function sanitizeUserOverrides(
     return mapObject(userOverrides, (key, value) => {
         return {
             key,
-            value: mergeDefinedProperties(fallbacks, value),
+            value: sanitizeRuleWithoutOverrides(mergeDefinedProperties(fallbacks, value)),
         };
     });
 }

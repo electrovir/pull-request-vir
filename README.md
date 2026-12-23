@@ -43,6 +43,19 @@ type docs: https://electrovir.github.io/pull-request-vir
                     // write 'senior-dev' into the description as the primary reviewer
                     isPrimary: true,
                 },
+                {
+                    // require 'reviewer-b' and either 'reviewer-a' or 'backup-a'
+                    autoAdd: true,
+                    users: [
+                        'reviewer-a',
+                        'reviewer-b',
+                    ],
+                    required: 2,
+                    // backups are never automatically requested, add them by hand when needed
+                    backups: {
+                        'reviewer-a': ['backup-a'],
+                    },
+                },
             ],
         } satisfies Config;
         ```

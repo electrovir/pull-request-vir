@@ -1,11 +1,12 @@
-import {assert} from '@augment-vir/assert';
+import {assert, assertWrap} from '@augment-vir/assert';
+import {mapObjectValues} from '@augment-vir/common';
 import {describe, it, itCases} from '@augment-vir/test';
 import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {assertValidShape} from 'object-shape-tester';
+import {assertValidShape, ShapeMismatchError} from 'object-shape-tester';
 import {pullRequestVirConfigShape} from '../config/config.js';
-import {readConfigFile, sanitizeConfig} from './load-config.js';
+import {findUnknownBackupKeys, readConfigFile, sanitizeConfig} from './load-config.js';
 
 describe(sanitizeConfig.name, () => {
     it('produces a valid config', () => {
@@ -71,6 +72,144 @@ describe(sanitizeConfig.name, () => {
             ],
         );
     });
+
+    it('cleans up backups and passes them on to user overrides', () => {
+        const sanitized = sanitizeConfig({
+            reviewRules: [
+                {
+                    users: [
+                        'a',
+                    ],
+                    backups: {
+                        a: [
+                            'backup',
+                            'backup',
+                            '',
+                        ],
+                    },
+                    userOverrides: {
+                        inherits: {
+                            required: 1,
+                        },
+                        replaces: {
+                            backups: {
+                                a: [
+                                    'other-backup',
+                                    'other-backup',
+                                ],
+                            },
+                        },
+                        removes: {
+                            backups: {},
+                        },
+                    },
+                },
+            ],
+        });
+        assertValidShape(sanitized, pullRequestVirConfigShape);
+
+        const [rule] = assertWrap.isLengthAtLeast(sanitized.reviewRules || [], 1);
+
+        assert.deepEquals(
+            {
+                rule: rule.backups,
+                overrides: mapObjectValues(rule.userOverrides || {}, (username, override) => {
+                    return override.backups;
+                }),
+            },
+            {
+                rule: {
+                    a: [
+                        'backup',
+                    ],
+                },
+                overrides: {
+                    inherits: {
+                        a: [
+                            'backup',
+                        ],
+                    },
+                    replaces: {
+                        a: [
+                            'other-backup',
+                        ],
+                    },
+                    removes: {},
+                },
+            },
+        );
+    });
+
+    it('leaves a backup that is not in a list for the shape validation', () => {
+        assert.throws(
+            () => {
+                assertValidShape(
+                    sanitizeConfig({
+                        reviewRules: [
+                            {
+                                backups: {
+                                    // @ts-expect-error: intentionally the wrong type
+                                    a: 'backup',
+                                },
+                            },
+                        ],
+                    }),
+                    pullRequestVirConfigShape,
+                );
+            },
+            {
+                matchConstructor: ShapeMismatchError,
+            },
+        );
+    });
+});
+
+describe(findUnknownBackupKeys.name, () => {
+    itCases(findUnknownBackupKeys, [
+        {
+            it: 'finds a key that is not a user',
+            input: {
+                reviewRules: [
+                    {
+                        users: ['a'],
+                        backups: {
+                            a: ['backup'],
+                            A: ['backup'],
+                        },
+                    },
+                ],
+            },
+            expect: ['A'],
+        },
+        {
+            it: 'allows overrides to replace users or add backups',
+            input: {
+                reviewRules: [
+                    {
+                        users: ['a'],
+                        backups: {
+                            a: ['backup'],
+                        },
+                        userOverrides: {
+                            author: {
+                                users: ['b'],
+                                backups: {
+                                    a: ['backup'],
+                                    b: ['backup'],
+                                },
+                            },
+                        },
+                    },
+                ],
+            },
+            expect: [],
+        },
+        {
+            it: 'accepts a config without rules',
+            input: {},
+            expect: [],
+        },
+    ]);
 });
 
 describe(readConfigFile.name, () => {

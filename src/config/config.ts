@@ -96,6 +96,45 @@ export const reviewRuleWithoutOverridesShape = defineShape({
      */
     required: optionalShape(unionShape(exactShape('all'), 1)),
     /**
+     * Lists who can approve in place of each of this rule's `users`, for when one of them is
+     * unavailable. Keys are usernames from `users`, values are the usernames of their backups.
+     *
+     * - A backup's approval only counts for the user it's listed under. If that user approves too,
+     *   that's still only one approval. If that user requested changes, the backup's approval still
+     *   counts.
+     * - A backup listed under several users only counts for one of them on each pull request.
+     * - Backups are never automatically added to a pull request, even with `autoAdd`. When `autoAdd`
+     *   is off, manually adding a backup requires a review just like manually adding their user
+     *   does. To have a backup of several users cover one who was already added, remove that user's
+     *   review request.
+     * - Backups can't stand in for the pull request's author, are not code owners, and are not marked
+     *   as primary reviewers by `isPrimary`. They also don't satisfy `checkPrimaryReviewer`.
+     * - `userOverrides` inherit this. An override with its own `backups` replaces all of them.
+     *
+     * @example
+     *
+     * ```ts
+     * // require 'reviewer-b' and either 'reviewer-a' or 'backup-a'
+     * {
+     *     autoAdd: true,
+     *     users: ['reviewer-a', 'reviewer-b'],
+     *     required: 2,
+     *     backups: {
+     *         'reviewer-a': ['backup-a'],
+     *     },
+     * }
+     * ```
+     */
+    backups: optionalShape(
+        recordShape({
+            keys: '',
+            values: [''],
+        }),
+        {
+            alsoUndefined: true,
+        },
+    ),
+    /**
      * Restricts the rule to pull requests that have at least one of these usernames as an assignee.
      * If omitted or empty, the rule applies to all pull requests.
      *
