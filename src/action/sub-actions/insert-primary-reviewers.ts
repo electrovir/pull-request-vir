@@ -33,17 +33,14 @@ export function determinePrimaryReviewers(params: ReviewRuleContextParams): stri
     );
 }
 
-/**
- * The new pull request body with the primary reviewers block inserted, or `undefined` if the body
- * needs no changes.
- */
+/** The pull request body with the primary reviewers block inserted, updated, or removed. */
 export function determineBodyWithPrimaryReviewers({
     body,
     primaryReviewers,
 }: Readonly<{
     body: string;
     primaryReviewers: ReadonlyArray<string>;
-}>): string | undefined {
+}>) {
     const bodyWithoutBlock = body.replace(primaryReviewersCommentsRegExp, '');
 
     /**
@@ -51,26 +48,24 @@ export function determineBodyWithPrimaryReviewers({
      * action's block, alone.
      */
     if (primaryReviewerTriggerRegExp.test(bodyWithoutBlock)) {
-        return undefined;
-    } else if (!primaryReviewers.length) {
-        return bodyWithoutBlock === body ? undefined : bodyWithoutBlock;
-    }
-
-    /** The blank line after the usernames terminates the list for review-vir's description parser. */
-    const newBody = [
-        [
-            primaryReviewersComments.start,
+        return body;
+    } else if (primaryReviewers.length) {
+        /** The blank line after the usernames terminates the list for review-vir's description parser. */
+        return [
             [
-                '**Primary ',
-                primaryReviewers.length > 1 ? 'reviewers' : 'reviewer',
-                '**: ',
-                primaryReviewers.map((username) => `@${username}`).join(', '),
-            ].join(''),
-            '',
-            primaryReviewersComments.end,
-        ].join('\n'),
-        bodyWithoutBlock,
-    ].join('\n\n');
-
-    return newBody === body ? undefined : newBody;
+                primaryReviewersComments.start,
+                [
+                    '**Primary ',
+                    primaryReviewers.length > 1 ? 'reviewers' : 'reviewer',
+                    '**: ',
+                    primaryReviewers.map((username) => `@${username}`).join(', '),
+                ].join(''),
+                '',
+                primaryReviewersComments.end,
+            ].join('\n'),
+            bodyWithoutBlock,
+        ].join('\n\n');
+    } else {
+        return bodyWithoutBlock;
+    }
 }

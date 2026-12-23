@@ -1,4 +1,9 @@
-import {getObjectTypedKeys, joinWithFinalConjunction, removeDuplicates} from '@augment-vir/common';
+import {
+    getObjectTypedKeys,
+    joinWithFinalConjunction,
+    removeDuplicates,
+    type SelectFrom,
+} from '@augment-vir/common';
 import {type PullRequestReviews, type ReviewRule} from '../config/config.js';
 
 /**
@@ -14,7 +19,7 @@ export type ReviewerSpot = {
 
 /** The pull request's author gets no spot, not even one for their backups to fill. */
 export function determineReviewerSpots(
-    rule: Readonly<Pick<ReviewRule, 'backups' | 'users'>>,
+    rule: Readonly<SelectFrom<ReviewRule, {backups: true; users: true}>>,
     author: string,
 ): ReviewerSpot[] {
     return (rule.users || [])
@@ -95,7 +100,9 @@ function tryFillSpot({
 }
 
 type MissingApprovalsParams = Readonly<{
-    rule: Readonly<Pick<ReviewRule, 'autoAdd' | 'backups' | 'required' | 'users'>>;
+    rule: Readonly<
+        SelectFrom<ReviewRule, {autoAdd: true; backups: true; required: true; users: true}>
+    >;
     reviews: Readonly<PullRequestReviews>;
     author: string;
 }>;

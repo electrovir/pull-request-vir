@@ -1,4 +1,4 @@
-import {joinWithFinalConjunction, log} from '@augment-vir/common';
+import {joinWithFinalConjunction, log, type SelectFrom} from '@augment-vir/common';
 import {type ScriptParams} from '../../config/config.js';
 import {SilentError} from '../../silent.error.js';
 import {logJson} from '../../util/log-json.js';
@@ -80,7 +80,7 @@ export function includesNoMergePhrase(text: string): boolean {
 async function getPullRequestPatch({
     git,
     pullRequest,
-}: Readonly<Pick<ScriptParams, 'git' | 'pullRequest'>>): Promise<string> {
+}: Readonly<SelectFrom<ScriptParams, {git: true; pullRequest: true}>>): Promise<string> {
     const mergeBase = (
         await git.raw([
             'merge-base',

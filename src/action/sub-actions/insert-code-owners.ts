@@ -36,7 +36,7 @@ export function determineNewPullRequestBody({
     body,
     codeOwners,
     pullRequestUrl,
-}: DetermineNewPullRequestBodyParams): string | undefined {
+}: DetermineNewPullRequestBodyParams) {
     const codeOwnerEntries = createCodeOwnerEntries({
         author,
         codeOwners,
@@ -49,11 +49,7 @@ export function determineNewPullRequestBody({
     );
 
     if (!codeOwnerEntries.length) {
-        if (body.includes(codeOwnersMarkdown.blockStart)) {
-            return body.replace(codeOwnersCommentsRegExp, '');
-        } else {
-            return undefined;
-        }
+        return body.replace(codeOwnersCommentsRegExp, '');
     }
 
     const existingBlock = codeOwnersCommentsRegExp.exec(body);

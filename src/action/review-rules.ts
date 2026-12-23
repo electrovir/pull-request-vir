@@ -78,7 +78,7 @@ export function determineReviewRuleContext({
 
 export function resolveRule(rawRule: Readonly<ReviewRule>, author: string): Readonly<ReviewRule> {
     const ruleOverride = author ? rawRule.userOverrides?.[author] : undefined;
-    return ruleOverride ?? rawRule;
+    return ruleOverride || rawRule;
 }
 
 /**

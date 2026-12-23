@@ -162,10 +162,7 @@ async function checkReviewRule({
         log.faint('Ignoring rule because the author is the only rule user.');
         logJson(rule, 'faint');
         return undefined;
-    } else if (!isCodeOwnsMatched(rule, context.codeOwners) && !isFallbackActive(rule, context)) {
-        /** Ignore this rule because its `codeOwns` field is not matched and it is not a fallback. */
-        return undefined;
-    } else {
+    } else if (isCodeOwnsMatched(rule, context.codeOwners) || isFallbackActive(rule, context)) {
         const notRequested = determineReviewerSpots(rule, context.author)
             .map((spot) => spot.user)
             .filter((user) => !(user in reviews));
@@ -191,6 +188,9 @@ async function checkReviewRule({
             };
         }
 
+        return undefined;
+    } else {
+        /** Ignore this rule because its `codeOwns` field is not matched and it is not a fallback. */
         return undefined;
     }
 }

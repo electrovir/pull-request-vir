@@ -49,24 +49,23 @@ export async function updatePullRequestBody({
 >): Promise<void> {
     const originalBody = pullRequest.body || '';
 
-    const bodyWithPrimaryReviewers =
-        determineBodyWithPrimaryReviewers({
-            body: originalBody,
-            primaryReviewers: determinePrimaryReviewers({
-                config,
-                pullRequest,
-                reviews,
-                codeOwners,
-            }),
-        }) ?? originalBody;
+    const bodyWithPrimaryReviewers = determineBodyWithPrimaryReviewers({
+        body: originalBody,
+        primaryReviewers: determinePrimaryReviewers({
+            config,
+            pullRequest,
+            reviews,
+            codeOwners,
+        }),
+    });
 
     const newBody = config.insertCodeOwners
-        ? (determineNewPullRequestBody({
+        ? determineNewPullRequestBody({
               author: pullRequest.user?.login,
               body: bodyWithPrimaryReviewers,
               codeOwners,
               pullRequestUrl: pullRequest.html_url,
-          }) ?? bodyWithPrimaryReviewers)
+          })
         : bodyWithPrimaryReviewers;
 
     if (newBody === originalBody) {

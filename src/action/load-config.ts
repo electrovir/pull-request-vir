@@ -9,6 +9,7 @@ import {
     mergeDefinedProperties,
     omitObjectKeys,
     removeDuplicates,
+    type SelectFrom,
 } from '@augment-vir/common';
 import {parseConfigContents} from 'config-vir';
 import {existsSync} from 'node:fs';
@@ -139,7 +140,7 @@ function sanitizeRuleWithoutOverrides(
 /** Finds `backups` keys that aren't in the `users` of their rule or of any of its overrides. */
 export function findUnknownBackupKeys({
     reviewRules,
-}: Readonly<Pick<PullRequestVirConfig, 'reviewRules'>>) {
+}: Readonly<SelectFrom<PullRequestVirConfig, {reviewRules: true}>>) {
     return removeDuplicates(
         (reviewRules || []).flatMap((rule) => {
             const variants = [

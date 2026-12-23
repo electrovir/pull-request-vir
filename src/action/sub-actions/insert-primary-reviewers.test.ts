@@ -203,7 +203,11 @@ describe(determineBodyWithPrimaryReviewers.name, () => {
                 ].join('\n'),
                 primaryReviewers: ['lead'],
             },
-            expect: undefined,
+            expect: [
+                insertedBlock,
+                '',
+                'Intro.',
+            ].join('\n'),
         },
         {
             it: 'replaces outdated primary reviewers',
@@ -242,7 +246,7 @@ describe(determineBodyWithPrimaryReviewers.name, () => {
                 body: '**Primary reviewer**: @manual-lead\n',
                 primaryReviewers: ['lead'],
             },
-            expect: undefined,
+            expect: '**Primary reviewer**: @manual-lead\n',
         },
         {
             it: 'makes no changes to a body without primary reviewers',
@@ -250,7 +254,7 @@ describe(determineBodyWithPrimaryReviewers.name, () => {
                 body: 'Intro.',
                 primaryReviewers: [],
             },
-            expect: undefined,
+            expect: 'Intro.',
         },
     ]);
 
@@ -258,14 +262,13 @@ describe(determineBodyWithPrimaryReviewers.name, () => {
         assert.deepEquals(
             parseDescriptionUsers({
                 triggerText: 'primary reviewer',
-                bodyText:
-                    determineBodyWithPrimaryReviewers({
-                        body: 'Intro.\n\nMore words.',
-                        primaryReviewers: [
-                            'lead',
-                            'other-lead',
-                        ],
-                    }) || '',
+                bodyText: determineBodyWithPrimaryReviewers({
+                    body: 'Intro.\n\nMore words.',
+                    primaryReviewers: [
+                        'lead',
+                        'other-lead',
+                    ],
+                }),
             }),
             [
                 'lead',
