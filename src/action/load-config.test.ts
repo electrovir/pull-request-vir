@@ -1,12 +1,12 @@
 import {assert, assertWrap} from '@augment-vir/assert';
 import {mapObjectValues} from '@augment-vir/common';
 import {describe, it, itCases} from '@augment-vir/test';
-import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {assertValidShape, ShapeMismatchError} from 'object-shape-tester';
 import {pullRequestVirConfigShape} from '../config/config.js';
-import {findUnknownBackupKeys, readConfigFile, sanitizeConfig} from './load-config.js';
+import {findUnknownBackupKeys, loadConfig, sanitizeConfig, validateConfig} from './load-config.js';
 
 describe(sanitizeConfig.name, () => {
     it('produces a valid config', () => {
@@ -56,7 +56,6 @@ describe(sanitizeConfig.name, () => {
                     appliesTo: [
                         'b',
                         'b',
-                        '',
                     ],
                 },
             ],
@@ -84,7 +83,6 @@ describe(sanitizeConfig.name, () => {
                         a: [
                             'backup',
                             'backup',
-                            '',
                         ],
                     },
                     userOverrides: {
@@ -139,29 +137,177 @@ describe(sanitizeConfig.name, () => {
             },
         );
     });
+});
 
-    it('leaves a backup that is not in a list for the shape validation', () => {
-        assert.throws(
-            () => {
-                assertValidShape(
-                    sanitizeConfig({
-                        reviewRules: [
-                            {
-                                backups: {
-                                    // @ts-expect-error: intentionally the wrong type
-                                    a: 'backup',
-                                },
-                            },
-                        ],
-                    }),
-                    pullRequestVirConfigShape,
-                );
+describe(validateConfig.name, () => {
+    itCases(validateConfig, [
+        {
+            it: 'accepts a valid config',
+            input: {
+                blockNoMerge: false,
             },
-            {
+            expect: {
+                blockNoMerge: false,
+            },
+        },
+        {
+            it: 'calls a config function',
+            input() {
+                return Promise.resolve({
+                    blockNoMerge: false,
+                });
+            },
+            expect: {
+                blockNoMerge: false,
+            },
+        },
+        {
+            it: 'rejects an empty config',
+            input: {},
+            throws: {
+                matchMessage: 'It is empty.',
+            },
+        },
+        {
+            it: 'rejects a config that is not an object',
+            input: 5,
+            throws: {
                 matchConstructor: ShapeMismatchError,
             },
-        );
-    });
+        },
+        {
+            it: 'rejects a named export',
+            input: {
+                config: {
+                    blockNoMerge: false,
+                },
+            },
+            throws: {
+                matchConstructor: ShapeMismatchError,
+            },
+        },
+        {
+            it: 'rejects an undefined setting',
+            input: {
+                blockNoMerge: undefined,
+            },
+            throws: {
+                matchConstructor: ShapeMismatchError,
+            },
+        },
+        {
+            it: 'rejects an empty username',
+            input: {
+                reviewRules: [
+                    {
+                        users: [''],
+                    },
+                ],
+            },
+            throws: {
+                matchConstructor: ShapeMismatchError,
+            },
+        },
+        {
+            it: 'rejects a misspelled rule setting',
+            input: {
+                reviewRules: [
+                    {
+                        user: ['a'],
+                    },
+                ],
+            },
+            throws: {
+                matchConstructor: ShapeMismatchError,
+            },
+        },
+        {
+            it: 'rejects a misspelled user override setting',
+            input: {
+                reviewRules: [
+                    {
+                        users: ['a'],
+                        userOverrides: {
+                            a: {
+                                user: ['b'],
+                            },
+                        },
+                    },
+                ],
+            },
+            throws: {
+                matchConstructor: ShapeMismatchError,
+            },
+        },
+    ]);
+});
+
+describe(loadConfig.name, () => {
+    async function loadConfigFile({
+        fileContents,
+        packageType,
+    }: Readonly<{
+        fileContents: string;
+        packageType: 'commonjs' | 'module';
+    }>) {
+        const repoDir = await mkdtemp(join(tmpdir(), 'pull-request-vir-'));
+
+        try {
+            await mkdir(join(repoDir, 'configs'));
+            await writeFile(
+                join(repoDir, 'package.json'),
+                JSON.stringify({
+                    type: packageType,
+                }),
+            );
+            await writeFile(join(repoDir, 'configs', 'pull-request-vir.config.ts'), fileContents);
+
+            return (await loadConfig(repoDir)).blockNoMerge;
+        } finally {
+            await rm(repoDir, {
+                recursive: true,
+            });
+        }
+    }
+
+    itCases(loadConfigFile, [
+        {
+            it: 'loads a default export from an ES module',
+            input: {
+                fileContents: 'export default {blockNoMerge: false};',
+                packageType: 'module',
+            },
+            expect: false,
+        },
+        {
+            it: 'loads a default export from a CommonJS module',
+            input: {
+                fileContents: 'export default {blockNoMerge: false};',
+                packageType: 'commonjs',
+            },
+            expect: false,
+        },
+        {
+            it: 'rejects an ES module without a default export',
+            input: {
+                fileContents: 'export const blockNoMerge = false;',
+                packageType: 'module',
+            },
+            throws: {
+                matchMessage: 'It must have a default export.',
+            },
+        },
+        {
+            it: 'rejects a CommonJS module without a default export',
+            input: {
+                fileContents: 'export const blockNoMerge = false;',
+                packageType: 'commonjs',
+            },
+            throws: {
+                matchConstructor: ShapeMismatchError,
+            },
+        },
+    ]);
 });
 
 describe(findUnknownBackupKeys.name, () => {
@@ -210,108 +356,4 @@ describe(findUnknownBackupKeys.name, () => {
             expect: [],
         },
     ]);
-});
-
-describe(readConfigFile.name, () => {
-    async function testReadConfigFile(fileContents: string, packageType: 'commonjs' | 'module') {
-        const directory = await mkdtemp(join(tmpdir(), 'pull-request-vir-'));
-
-        try {
-            const configPath = join(directory, 'pull-request-vir.config.ts');
-            await writeFile(
-                join(directory, 'package.json'),
-                JSON.stringify({
-                    type: packageType,
-                }),
-            );
-            await writeFile(configPath, fileContents);
-            return await readConfigFile(configPath);
-        } finally {
-            await rm(directory, {
-                recursive: true,
-            });
-        }
-    }
-
-    itCases(testReadConfigFile, [
-        {
-            it: 'reads a default export',
-            inputs: [
-                'export default {blockNoMerge: false} satisfies {blockNoMerge: boolean};',
-                'module',
-            ],
-            expect: {
-                blockNoMerge: false,
-            },
-        },
-        {
-            it: 'reads a default export from a CommonJS package',
-            inputs: [
-                'export default {blockNoMerge: false};',
-                'commonjs',
-            ],
-            expect: {
-                blockNoMerge: false,
-            },
-        },
-        {
-            it: 'reads a named config export',
-            inputs: [
-                'export const config = {blockNoMerge: false};',
-                'module',
-            ],
-            expect: {
-                blockNoMerge: false,
-            },
-        },
-        {
-            it: 'rejects a misnamed export',
-            inputs: [
-                'export const wrongName = {blockNoMerge: false};',
-                'module',
-            ],
-            throws: {
-                matchMessage: 'must have a default export',
-            },
-        },
-        {
-            it: 'rejects a misnamed export from a CommonJS package',
-            inputs: [
-                'export const wrongName = {blockNoMerge: false};',
-                'commonjs',
-            ],
-            throws: {
-                matchMessage: 'must have a default export',
-            },
-        },
-        {
-            it: 'rejects a CommonJS file that exports nothing',
-            inputs: [
-                'const config = {blockNoMerge: false};',
-                'commonjs',
-            ],
-            throws: {
-                matchMessage: 'must have a default export',
-            },
-        },
-        {
-            it: 'rejects an empty file',
-            inputs: [
-                '',
-                'module',
-            ],
-            throws: {
-                matchMessage: 'must have a default export',
-            },
-        },
-    ]);
-
-    it('reads a function from a default export', async () => {
-        assert.isFunction(
-            await testReadConfigFile(
-                'export default () => {return {blockNoMerge: false};};',
-                'commonjs',
-            ),
-        );
-    });
 });

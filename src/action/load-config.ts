@@ -1,9 +1,6 @@
 import {getInput} from '@actions/core';
 import {check} from '@augment-vir/assert';
 import {
-    ensureErrorAndPrependMessage,
-    extractErrorMessage,
-    filterObject,
     getObjectTypedKeys,
     getObjectTypedValues,
     log,
@@ -20,12 +17,11 @@ import {types} from 'node:util';
 import {assertValidShape} from 'object-shape-tester';
 import {
     pullRequestVirConfigShape,
-    type Config,
+    reviewRuleWithoutOverridesShape,
     type PullRequestVirConfig,
     type ReviewRule,
     type ReviewRuleWithoutOverrides,
 } from '../config/config.js';
-import {SilentError} from '../silent.error.js';
 import {logJson} from '../util/log-json.js';
 
 export async function loadConfig(repoDir: string): Promise<PullRequestVirConfig> {
@@ -44,26 +40,21 @@ export async function loadConfig(repoDir: string): Promise<PullRequestVirConfig>
         log.warning('Config does not exist. Using default values.');
     }
 
-    const rawConfigInput = shouldLoadConfig ? await readConfigFile(configPath) : {};
-
-    const rawConfig =
-        typeof rawConfigInput === 'function' ? await rawConfigInput() : rawConfigInput;
-
-    const sanitizedConfig = sanitizeConfig(rawConfig);
+    const config = sanitizeConfig(
+        shouldLoadConfig
+            ? await validateConfig(
+                  await parseConfigContents({
+                      configPath,
+                  }),
+              )
+            : {},
+    );
 
     log.faint('');
     log.faint('config loaded:');
-    logJson(sanitizedConfig, 'faint');
+    logJson(config, 'faint');
 
-    try {
-        assertValidShape(sanitizedConfig, pullRequestVirConfigShape);
-    } catch (error) {
-        log.error('Invalid config:');
-        log.error(extractErrorMessage(error));
-        throw new SilentError();
-    }
-
-    const unknownBackupKeys = findUnknownBackupKeys(sanitizedConfig);
+    const unknownBackupKeys = findUnknownBackupKeys(config);
 
     if (unknownBackupKeys.length) {
         log.warning(
@@ -71,47 +62,54 @@ export async function loadConfig(repoDir: string): Promise<PullRequestVirConfig>
         );
     }
 
-    return sanitizedConfig;
+    return config;
 }
 
-/**
- * Reads a file's default export without validating it. Files without a default export can export
- * `config` by name instead. A file with both only has its default export read.
- */
-export async function readConfigFile(configPath: string) {
-    try {
-        /** This is all of the file's exports when it has no default export. */
-        const contents = await parseConfigContents({
-            configPath,
+/** Calls the config first if it's a function. Rejects empty configs and unknown properties. */
+export async function validateConfig(rawConfig: unknown) {
+    /** `parseConfigContents` returns the whole module when it has no default export. */
+    if (types.isModuleNamespaceObject(rawConfig)) {
+        throw new Error('Invalid config. It must have a default export.');
+    }
+
+    const config: unknown = await (check.isFunction(rawConfig) ? rawConfig() : rawConfig);
+
+    assertValidShape(
+        config,
+        pullRequestVirConfigShape,
+        {
+            preventExtraKeys: true,
+        },
+        'Invalid config.',
+    );
+
+    if (check.isEmpty(config)) {
+        throw new Error('Invalid config. It is empty.');
+    }
+
+    /** `recordShape` doesn't apply `preventExtraKeys` to its values. */
+    config.reviewRules
+        ?.flatMap((rule) => getObjectTypedValues(rule.userOverrides || {}))
+        .forEach((override) => {
+            assertValidShape(
+                override,
+                reviewRuleWithoutOverridesShape,
+                {
+                    preventExtraKeys: true,
+                },
+                'Invalid config.',
+            );
         });
 
-        if (check.hasKey(contents, 'config')) {
-            return contents.config as Config;
-        } else if (
-            types.isModuleNamespaceObject(contents) ||
-            /** Files that Node.js loads as CommonJS have this instead of a module namespace. */
-            check.hasKey(contents, '__esModule') ||
-            /** A CommonJS file that exports nothing looks identical to `export default {}`. */
-            (check.isObject(contents) && check.isEmpty(contents))
-        ) {
-            throw new Error(`'${configPath}' must have a default export that isn't empty.`);
-        } else {
-            return contents as Config;
-        }
-    } catch (error) {
-        throw ensureErrorAndPrependMessage(error, 'Failed to import config');
-    }
+    return config;
 }
 
-export function sanitizeConfig(rawConfig: PullRequestVirConfig): PullRequestVirConfig {
-    const sanitizedConfig = filterObject(rawConfig, (key, value: unknown) => {
-        return value != undefined;
-    });
-
+/** Fills in defaults and removes duplicate usernames. */
+export function sanitizeConfig(config: Readonly<PullRequestVirConfig>): PullRequestVirConfig {
     return {
         ...pullRequestVirConfigShape.default,
-        ...sanitizedConfig,
-        reviewRules: (sanitizedConfig.reviewRules || []).map((reviewRule): ReviewRule => {
+        ...config,
+        reviewRules: (config.reviewRules || []).map((reviewRule): ReviewRule => {
             const sanitizedRuleWithoutOverrides = sanitizeRuleWithoutOverrides(
                 omitObjectKeys(reviewRule, ['userOverrides']),
             );
@@ -131,16 +129,9 @@ function sanitizeRuleWithoutOverrides(
 ): ReviewRuleWithoutOverrides {
     return {
         ...rule,
-        users: sanitizeUsernames(rule.users),
-        backups: mapObjectValues(rule.backups || {}, (user, backups) => sanitizeUsernames(backups)),
-        appliesTo: sanitizeUsernames(rule.appliesTo),
-        codeOwns: rule.codeOwns
-            ? mapObjectValues(rule.codeOwns, (key, paths) => {
-                  return paths.filter((path) => {
-                      return path && (check.isString(path) || check.instanceOf(path, RegExp));
-                  });
-              })
-            : undefined,
+        users: removeDuplicates(rule.users || []),
+        backups: mapObjectValues(rule.backups || {}, (user, backups) => removeDuplicates(backups)),
+        appliesTo: removeDuplicates(rule.appliesTo || []),
         required: rule.required ?? 'all',
     };
 }
@@ -162,15 +153,6 @@ export function findUnknownBackupKeys({
                 .filter((user) => !users.includes(user));
         }),
     );
-}
-
-function sanitizeUsernames(usernames: ReadonlyArray<string> | undefined) {
-    if (usernames && !check.isArray(usernames)) {
-        /** Leaves invalid config values for the shape validation to report. */
-        return usernames;
-    }
-
-    return removeDuplicates(usernames || []).filter(check.isTruthy);
 }
 
 function sanitizeUserOverrides(

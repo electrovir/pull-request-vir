@@ -4,6 +4,7 @@ import {
     defineShape,
     exactShape,
     intersectShape,
+    nonEmptyStringShape,
     optionalShape,
     recordShape,
     unionShape,
@@ -87,7 +88,7 @@ export const reviewRuleWithoutOverridesShape = defineShape({
      *
      * @example Users: ['electrovir'],
      */
-    users: optionalShape(['']),
+    users: optionalShape([nonEmptyStringShape()]),
     /**
      * How many of the listed users are required. Use `'all'` to require all of them or a number to
      * require that many of them.
@@ -128,7 +129,7 @@ export const reviewRuleWithoutOverridesShape = defineShape({
     backups: optionalShape(
         recordShape({
             keys: '',
-            values: [''],
+            values: [nonEmptyStringShape()],
         }),
         {
             alsoUndefined: true,
@@ -151,7 +152,7 @@ export const reviewRuleWithoutOverridesShape = defineShape({
      * }
      * ```
      */
-    appliesTo: optionalShape(['']),
+    appliesTo: optionalShape([nonEmptyStringShape()]),
     /**
      * The rule will only be required if the pull request changed file paths matching any of the
      * given strings or regular expressions, ignoring the `notPaths` strings or regular
@@ -159,8 +160,8 @@ export const reviewRuleWithoutOverridesShape = defineShape({
      */
     codeOwns: optionalShape(
         {
-            paths: optionalShape([unionShape('', classShape(RegExp))]),
-            notPaths: optionalShape([unionShape('', classShape(RegExp))]),
+            paths: optionalShape([unionShape(nonEmptyStringShape(), classShape(RegExp))]),
+            notPaths: optionalShape([unionShape(nonEmptyStringShape(), classShape(RegExp))]),
         },
         {
             alsoUndefined: true,
