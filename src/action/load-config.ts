@@ -10,10 +10,11 @@ import {
     mergeDefinedProperties,
     omitObjectKeys,
     removeDuplicates,
-    wrapInTry,
 } from '@augment-vir/common';
+import {parseConfigContents} from 'config-vir';
 import {existsSync} from 'node:fs';
 import {join} from 'node:path';
+import {types} from 'node:util';
 import {assertValidShape} from 'object-shape-tester';
 import {
     pullRequestVirConfigShape,
@@ -41,16 +42,10 @@ export async function loadConfig(repoDir: string): Promise<PullRequestVirConfig>
         log.warning('Config does not exist. Using default values.');
     }
 
-    const rawConfigInput: Config = shouldLoadConfig
-        ? await wrapInTry(async () => (await import(configPath)).config)
-        : {};
-
-    if (rawConfigInput instanceof Error) {
-        throw ensureErrorAndPrependMessage(rawConfigInput, 'Failed to import config');
-    }
+    const rawConfigInput = shouldLoadConfig ? await readConfigFile(configPath) : {};
 
     const rawConfig =
-        typeof rawConfigInput === 'function' ? await rawConfigInput() : await rawConfigInput;
+        typeof rawConfigInput === 'function' ? await rawConfigInput() : rawConfigInput;
 
     const sanitizedConfig = sanitizeConfig(rawConfig);
 
@@ -67,6 +62,35 @@ export async function loadConfig(repoDir: string): Promise<PullRequestVirConfig>
     }
 
     return sanitizedConfig;
+}
+
+/**
+ * Reads a file's default export without validating it. Files without a default export can export
+ * `config` by name instead. A file with both only has its default export read.
+ */
+export async function readConfigFile(configPath: string) {
+    try {
+        /** This is all of the file's exports when it has no default export. */
+        const contents = await parseConfigContents({
+            configPath,
+        });
+
+        if (check.hasKey(contents, 'config')) {
+            return contents.config as Config;
+        } else if (
+            types.isModuleNamespaceObject(contents) ||
+            /** Files that Node.js loads as CommonJS have this instead of a module namespace. */
+            check.hasKey(contents, '__esModule') ||
+            /** A CommonJS file that exports nothing looks identical to `export default {}`. */
+            (check.isObject(contents) && check.isEmpty(contents))
+        ) {
+            throw new Error(`'${configPath}' must have a default export that isn't empty.`);
+        } else {
+            return contents as Config;
+        }
+    } catch (error) {
+        throw ensureErrorAndPrependMessage(error, 'Failed to import config');
+    }
 }
 
 export function sanitizeConfig(rawConfig: PullRequestVirConfig): PullRequestVirConfig {

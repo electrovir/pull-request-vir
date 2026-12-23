@@ -250,7 +250,7 @@ export type PullRequestVirConfig = typeof pullRequestVirConfigShape.runtimeType;
  * ```ts
  * import {type Config} from 'pull-request-vir';
  *
- * export const config: Config = {
+ * export default {
  *     assignToAuthor: true,
  *     blockNoMerge: true,
  *     reviewRules: [
@@ -262,10 +262,12 @@ export type PullRequestVirConfig = typeof pullRequestVirConfigShape.runtimeType;
  *                 'ghost',
  *             ],
  *             required: 2,
- *             requiredIf: [/^src\/backend\//],
+ *             codeOwns: {
+ *                 paths: [/^src\/backend\//],
+ *             },
  *         },
  *     ],
- * };
+ * } satisfies Config;
  * ```
  */
 export type Config =

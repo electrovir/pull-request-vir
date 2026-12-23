@@ -17,7 +17,7 @@ type docs: https://electrovir.github.io/pull-request-vir
         ```typescript
         import {type Config} from 'pull-request-vir';
 
-        export const config: Config = {
+        export default {
             // see type definition for full config options
             assignToAuthor: true,
             blockNoMerge: true,
@@ -30,7 +30,7 @@ type docs: https://electrovir.github.io/pull-request-vir
                         'ghost',
                     ],
                     required: 2,
-                    codeOwners: {
+                    codeOwns: {
                         paths: [/^src\/backend\//],
                     },
                 },
@@ -44,7 +44,7 @@ type docs: https://electrovir.github.io/pull-request-vir
                     isPrimary: true,
                 },
             ],
-        };
+        } satisfies Config;
         ```
 
 3.  Define a GitHub Actions workflow that uses `pull-request-vir`:

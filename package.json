@@ -53,6 +53,7 @@
         "@octokit/openapi-types": "^29.0.1",
         "@octokit/rest": "^22.0.1",
         "@review-vir/common": "^3.1.6",
+        "config-vir": "^3.0.0",
         "date-vir": "^9.4.0",
         "object-shape-tester": "^6.15.1",
         "simple-git": "^4.0.2",
