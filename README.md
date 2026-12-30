@@ -57,6 +57,14 @@ type docs: https://electrovir.github.io/pull-request-vir
                     },
                 },
             ],
+            reviewOrder: [
+                {
+                    // on pull requests by 'junior-dev', only request 'reviewer-b' once 'reviewer-a' has approved
+                    authors: ['junior-dev'],
+                    waitFor: ['reviewer-a'],
+                    reviewer: 'reviewer-b',
+                },
+            ],
         } satisfies Config;
         ```
 

@@ -6,7 +6,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {assertValidShape, ShapeMismatchError} from 'object-shape-tester';
 import {pullRequestVirConfigShape} from '../config/config.js';
-import {findUnknownBackupKeys, loadConfig, sanitizeConfig, validateConfig} from './load-config.js';
+import {
+    findReviewOrderLoopAuthors,
+    findUnknownBackupKeys,
+    findUnknownReviewOrderReviewers,
+    loadConfig,
+    sanitizeConfig,
+    validateConfig,
+} from './load-config.js';
 
 describe(sanitizeConfig.name, () => {
     it('produces a valid config', () => {
@@ -354,6 +361,132 @@ describe(findUnknownBackupKeys.name, () => {
             it: 'accepts a config without rules',
             input: {},
             expect: [],
+        },
+    ]);
+});
+
+describe(findUnknownReviewOrderReviewers.name, () => {
+    itCases(findUnknownReviewOrderReviewers, [
+        {
+            it: 'finds a reviewer that is in no rule or override',
+            input: {
+                reviewRules: [
+                    {
+                        users: [
+                            'a',
+                        ],
+                        userOverrides: {
+                            author: {
+                                users: [
+                                    'b',
+                                ],
+                            },
+                        },
+                    },
+                ],
+                reviewOrder: [
+                    {
+                        waitFor: [
+                            'not-a-user',
+                        ],
+                        reviewer: [
+                            'a',
+                            'b',
+                            'c',
+                        ],
+                    },
+                ],
+            },
+            expect: [
+                'c',
+            ],
+        },
+    ]);
+});
+
+describe(findReviewOrderLoopAuthors.name, () => {
+    itCases(findReviewOrderLoopAuthors, [
+        {
+            it: 'finds a loop through several entries',
+            input: {
+                reviewOrder: [
+                    {
+                        waitFor: [
+                            'a',
+                        ],
+                        reviewer: 'b',
+                    },
+                    {
+                        authors: [
+                            'author',
+                        ],
+                        waitFor: [
+                            'b',
+                        ],
+                        reviewer: 'c',
+                    },
+                    {
+                        waitFor: [
+                            'c',
+                        ],
+                        reviewer: 'a',
+                    },
+                ],
+            },
+            expect: [
+                'author',
+            ],
+        },
+        {
+            it: 'allows opposite orders for different authors and a reviewer waiting for themselves',
+            input: {
+                reviewOrder: [
+                    {
+                        authors: [
+                            'first-author',
+                        ],
+                        waitFor: [
+                            'a',
+                        ],
+                        reviewer: [
+                            'a',
+                            'b',
+                        ],
+                    },
+                    {
+                        authors: [
+                            'second-author',
+                        ],
+                        waitFor: [
+                            'b',
+                        ],
+                        reviewer: 'a',
+                    },
+                ],
+            },
+            expect: [],
+        },
+        {
+            it: 'reports a loop for any author',
+            input: {
+                reviewOrder: [
+                    {
+                        waitFor: [
+                            'a',
+                        ],
+                        reviewer: 'b',
+                    },
+                    {
+                        waitFor: [
+                            'b',
+                        ],
+                        reviewer: 'a',
+                    },
+                ],
+            },
+            expect: [
+                'any author',
+            ],
         },
     ]);
 });

@@ -17,9 +17,11 @@ describe(requireReviewers.name, () => {
         assignees = [],
         changedFiles = [],
         codeOwners = {},
+        reviewOrder = [],
         requestReviewers = () => {},
     }: Readonly<{
         rules: NonNullable<PullRequestVirConfig['reviewRules']>;
+        reviewOrder?: NonNullable<PullRequestVirConfig['reviewOrder']>;
         reviews: Readonly<PullRequestReviews>;
         author?: string;
         assignees?: string[];
@@ -31,6 +33,7 @@ describe(requireReviewers.name, () => {
             config: {
                 assignToAuthor: true,
                 reviewRules: rules,
+                reviewOrder,
             },
             octokit: {
                 rest: {
@@ -486,6 +489,326 @@ describe(requireReviewers.name, () => {
                 'a',
                 'b',
             ],
+        ]);
+    });
+
+    describe('with review order', () => {
+        async function testReviewOrder({
+            author,
+            reviews,
+        }: Readonly<{
+            author: string;
+            reviews: Readonly<PullRequestReviews>;
+        }>) {
+            const requested: string[][] = [];
+
+            await assert.throws(
+                testRequireReviewers({
+                    rules: [
+                        {
+                            autoAdd: true,
+                            users: [
+                                'lead',
+                            ],
+                        },
+                        {
+                            autoAdd: true,
+                            users: [
+                                'other',
+                                'second',
+                            ],
+                        },
+                    ],
+                    reviewOrder: [
+                        {
+                            reviewer: [
+                                'other',
+                                'second',
+                            ],
+                            waitFor: [
+                                'lead',
+                            ],
+                            authors: [
+                                'bot',
+                            ],
+                        },
+                        {
+                            reviewer: 'lead',
+                            waitFor: [
+                                'second',
+                            ],
+                            authors: [
+                                'junior',
+                            ],
+                        },
+                    ],
+                    author,
+                    reviews,
+                    requestReviewers({reviewers}) {
+                        requested.push(reviewers);
+                    },
+                }),
+                {
+                    matchConstructor: SilentError,
+                },
+            );
+
+            return requested;
+        }
+
+        itCases(testReviewOrder, [
+            {
+                it: 'holds back every listed reviewer until the first is added and approves',
+                input: {
+                    author: 'bot',
+                    reviews: {},
+                },
+                expect: [
+                    [
+                        'lead',
+                    ],
+                ],
+            },
+            {
+                it: 'holds back the second reviewer while the first has not approved',
+                input: {
+                    author: 'bot',
+                    reviews: {
+                        lead: false,
+                        other: false,
+                    },
+                },
+                expect: [],
+            },
+            {
+                it: 'adds the held reviewers, still requiring their approval, once the first approves',
+                input: {
+                    author: 'bot',
+                    reviews: {
+                        lead: true,
+                    },
+                },
+                expect: [
+                    [
+                        'other',
+                        'second',
+                    ],
+                ],
+            },
+            {
+                it: 'uses the order for the matching author',
+                input: {
+                    author: 'junior',
+                    reviews: {},
+                },
+                expect: [
+                    [
+                        'other',
+                        'second',
+                    ],
+                ],
+            },
+            {
+                it: 'adds everyone for authors without an order',
+                input: {
+                    author: 'someone',
+                    reviews: {},
+                },
+                expect: [
+                    [
+                        'lead',
+                        'other',
+                        'second',
+                    ],
+                ],
+            },
+        ]);
+
+        async function testCustomReviewOrder({
+            rules,
+            reviewOrder,
+            reviews,
+        }: Readonly<{
+            rules: NonNullable<PullRequestVirConfig['reviewRules']>;
+            reviewOrder: NonNullable<PullRequestVirConfig['reviewOrder']>;
+            reviews: Readonly<PullRequestReviews>;
+        }>) {
+            const requested: string[][] = [];
+
+            await assert.throws(
+                testRequireReviewers({
+                    rules,
+                    reviewOrder,
+                    reviews,
+                    requestReviewers({reviewers}) {
+                        requested.push(reviewers);
+                    },
+                }),
+                {
+                    matchConstructor: SilentError,
+                },
+            );
+
+            return requested;
+        }
+
+        itCases(testCustomReviewOrder, [
+            {
+                it: 'does not hold a reviewer for someone who is not on the pull request',
+                input: {
+                    rules: [
+                        {
+                            autoAdd: true,
+                            users: [
+                                'second',
+                            ],
+                        },
+                    ],
+                    reviewOrder: [
+                        {
+                            waitFor: [
+                                'lead',
+                            ],
+                            reviewer: 'second',
+                        },
+                    ],
+                    reviews: {},
+                },
+                expect: [
+                    [
+                        'second',
+                    ],
+                ],
+            },
+            {
+                it: 'applies an entry without authors to every author',
+                input: {
+                    rules: [
+                        {
+                            autoAdd: true,
+                            users: [
+                                'lead',
+                                'second',
+                            ],
+                        },
+                    ],
+                    reviewOrder: [
+                        {
+                            waitFor: [
+                                'lead',
+                            ],
+                            reviewer: 'second',
+                        },
+                    ],
+                    reviews: {},
+                },
+                expect: [
+                    [
+                        'lead',
+                    ],
+                ],
+            },
+            {
+                it: 'holds a reviewer until everyone they wait for has approved',
+                input: {
+                    rules: [
+                        {
+                            autoAdd: true,
+                            users: [
+                                'lead',
+                                'other',
+                                'second',
+                            ],
+                        },
+                    ],
+                    reviewOrder: [
+                        {
+                            waitFor: [
+                                'lead',
+                                'other',
+                            ],
+                            reviewer: 'second',
+                        },
+                    ],
+                    reviews: {
+                        lead: true,
+                        other: false,
+                    },
+                },
+                expect: [],
+            },
+            {
+                it: 'releases a reviewer once a backup approves for the user they wait for',
+                input: {
+                    rules: [
+                        {
+                            autoAdd: true,
+                            users: [
+                                'lead',
+                            ],
+                            backups: {
+                                lead: [
+                                    'lead-backup',
+                                ],
+                            },
+                        },
+                        {
+                            autoAdd: true,
+                            users: [
+                                'second',
+                            ],
+                        },
+                    ],
+                    reviewOrder: [
+                        {
+                            waitFor: [
+                                'lead',
+                            ],
+                            reviewer: 'second',
+                        },
+                    ],
+                    reviews: {
+                        lead: false,
+                        'lead-backup': true,
+                    },
+                },
+                expect: [
+                    [
+                        'second',
+                    ],
+                ],
+            },
+            {
+                it: 'does not hold a reviewer for themselves',
+                input: {
+                    rules: [
+                        {
+                            autoAdd: true,
+                            users: [
+                                'lead',
+                                'second',
+                            ],
+                        },
+                    ],
+                    reviewOrder: [
+                        {
+                            waitFor: [
+                                'lead',
+                            ],
+                            reviewer: [
+                                'lead',
+                                'second',
+                            ],
+                        },
+                    ],
+                    reviews: {},
+                },
+                expect: [
+                    [
+                        'lead',
+                    ],
+                ],
+            },
         ]);
     });
 

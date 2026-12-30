@@ -266,6 +266,43 @@ export const pullRequestVirConfigShape = defineShape({
      */
     reviewRules: optionalShape([reviewRuleShape]),
     /**
+     * Holds back automatically adding a reviewer to a pull request until other reviewers on it have
+     * approved. Holding a reviewer doesn't change what their review rules require, so a pull
+     * request that needs their approval can't merge without it.
+     *
+     * - A `waitFor` user only holds the reviewer while they're a reviewer on the pull request, either
+     *   requested already or about to be added by a review rule. GitHub drops a review request once
+     *   its reviewer submits a review, so a `waitFor` user who was added by hand, isn't in an
+     *   `autoAdd` rule, and only leaves comments stops holding the reviewer.
+     * - An approval from one of a `waitFor` user's `backups` counts as theirs.
+     * - A reviewer never waits for themselves, so `reviewer: ['a', 'b']` with `waitFor: ['a']` means
+     *   only `'b'` waits.
+     * - A reviewer who's already been requested is left alone.
+     * - `reviewer` takes one username or a list of them.
+     * - `authors` limits an entry to pull requests opened by those users. If omitted or empty, the
+     *   entry applies to all pull requests.
+     *
+     * @example
+     *
+     * ```ts
+     * [
+     *     // on pull requests by 'junior-dev', only request 'reviewer-b' once 'reviewer-a' has approved
+     *     {
+     *         authors: ['junior-dev'],
+     *         waitFor: ['reviewer-a'],
+     *         reviewer: 'reviewer-b',
+     *     },
+     * ];
+     * ```
+     */
+    reviewOrder: optionalShape([
+        {
+            authors: optionalShape([nonEmptyStringShape()]),
+            waitFor: [nonEmptyStringShape()],
+            reviewer: unionShape(nonEmptyStringShape(), [nonEmptyStringShape()]),
+        },
+    ]),
+    /**
      * Inserts the usernames of code owners into a pull request's description.
      *
      * @default true

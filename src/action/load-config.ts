@@ -1,6 +1,7 @@
 import {getInput} from '@actions/core';
 import {check} from '@augment-vir/assert';
 import {
+    ensureArray,
     getObjectTypedKeys,
     getObjectTypedValues,
     log,
@@ -60,6 +61,22 @@ export async function loadConfig(configRootDir: string): Promise<PullRequestVirC
     if (unknownBackupKeys.length) {
         log.warning(
             `Ignoring backups for usernames that aren't in their rule's users: ${unknownBackupKeys.join(', ')}`,
+        );
+    }
+
+    const unknownReviewOrderReviewers = findUnknownReviewOrderReviewers(config);
+
+    if (unknownReviewOrderReviewers.length) {
+        log.warning(
+            `Ignoring reviewOrder reviewers that aren't in any review rule's users: ${unknownReviewOrderReviewers.join(', ')}`,
+        );
+    }
+
+    const reviewOrderLoopAuthors = findReviewOrderLoopAuthors(config);
+
+    if (reviewOrderLoopAuthors.length) {
+        log.warning(
+            `reviewOrder reviewers wait on each other, so they'll never be added, for pull requests by: ${reviewOrderLoopAuthors.join(', ')}`,
         );
     }
 
@@ -169,5 +186,109 @@ function sanitizeUserOverrides(
             key,
             value: sanitizeRuleWithoutOverrides(mergeDefinedProperties(fallbacks, value)),
         };
+    });
+}
+
+/** Finds `reviewOrder` reviewers that aren't in the `users` of any rule or of any of its overrides. */
+export function findUnknownReviewOrderReviewers({
+    reviewRules,
+    reviewOrder,
+}: Readonly<SelectFrom<PullRequestVirConfig, {reviewRules: true; reviewOrder: true}>>) {
+    const users = (reviewRules || []).flatMap((rule) => {
+        return [
+            rule,
+            ...getObjectTypedValues(rule.userOverrides || {}),
+        ].flatMap((variant) => variant.users || []);
+    });
+
+    return removeDuplicates(
+        (reviewOrder || [])
+            .flatMap((entry) => ensureArray(entry.reviewer))
+            .filter((reviewer) => !users.includes(reviewer)),
+    );
+}
+
+/**
+ * Finds the pull request authors for whom `reviewOrder` reviewers wait on each other in a loop.
+ * Entries without `authors` are reported as `'any author'`.
+ */
+export function findReviewOrderLoopAuthors({
+    reviewOrder,
+}: Readonly<SelectFrom<PullRequestVirConfig, {reviewOrder: true}>>) {
+    const namedAuthors = removeDuplicates(
+        (reviewOrder || []).flatMap((entry) => entry.authors || []),
+    );
+
+    return [
+        ...namedAuthors,
+        undefined,
+    ]
+        .filter((author) => {
+            const waits = (reviewOrder || [])
+                .filter((entry) => {
+                    return (
+                        !entry.authors?.length ||
+                        (author != undefined && entry.authors.includes(author))
+                    );
+                })
+                .flatMap((entry) => {
+                    return ensureArray(entry.reviewer).flatMap((reviewer) => {
+                        return (
+                            entry.waitFor
+                                /** A reviewer never waits for themselves. */
+                                .filter((waitForUser) => waitForUser !== reviewer)
+                                .map((waitForUser) => {
+                                    return {
+                                        reviewer,
+                                        waitForUser,
+                                    };
+                                })
+                        );
+                    });
+                });
+
+            return waits.some((wait) => {
+                return isWaitingOn({
+                    reviewer: wait.waitForUser,
+                    user: wait.reviewer,
+                    waits,
+                    visited: [],
+                });
+            });
+        })
+        .map((author) => author || 'any author');
+}
+
+/**
+ * Whether `reviewer` waits on `user`, directly or through others.
+ *
+ * The return type is annotated because TypeScript can't infer it for a recursive function.
+ */
+function isWaitingOn({
+    reviewer,
+    user,
+    waits,
+    visited,
+}: Readonly<{
+    reviewer: string;
+    user: string;
+    waits: ReadonlyArray<Readonly<{reviewer: string; waitForUser: string}>>;
+    visited: ReadonlyArray<string>;
+}>): boolean {
+    return waits.some((wait) => {
+        return (
+            wait.reviewer === reviewer &&
+            !visited.includes(wait.waitForUser) &&
+            (wait.waitForUser === user ||
+                isWaitingOn({
+                    reviewer: wait.waitForUser,
+                    user,
+                    waits,
+                    visited: [
+                        ...visited,
+                        wait.waitForUser,
+                    ],
+                }))
+        );
     });
 }

@@ -1,13 +1,19 @@
 import {check} from '@augment-vir/assert';
 import {
-    awaitedBlockingMap,
+    ensureArray,
     joinWithFinalConjunction,
     log,
+    omitObjectKeys,
+    removeDuplicates,
     wait,
     type SelectFrom,
 } from '@augment-vir/common';
-import {type PullRequestReviews, type ReviewRule, type ScriptParams} from '../../config/config.js';
-import {type GithubPullRequest, type GithubRepo, type Octokit} from '../../data/github.js';
+import {
+    type PullRequestReviews,
+    type PullRequestVirConfig,
+    type ReviewRule,
+    type ScriptParams,
+} from '../../config/config.js';
 import {SilentError} from '../../silent.error.js';
 import {logJson} from '../../util/log-json.js';
 import {
@@ -34,6 +40,7 @@ export async function requireReviewers({
             config: {
                 assignToAuthor: true;
                 reviewRules: true;
+                reviewOrder: true;
             };
             octokit: {
                 rest: {
@@ -75,28 +82,54 @@ export async function requireReviewers({
         codeOwners,
     });
 
-    const failedRules = (
-        await awaitedBlockingMap(config.reviewRules, async (rule, index) => {
-            const failure = await checkReviewRule({
+    const ruleResults = config.reviewRules.map((rule, index) => {
+        return {
+            ...checkReviewRule({
                 reviews,
                 rawRule: rule,
-                octokit,
-                pullRequest,
-                repo,
                 context,
                 ruleIndex: index,
-            });
-            if (!failure) {
-                return undefined;
-            }
+            }),
+            ruleIndex: index,
+            rule,
+        };
+    });
 
-            return {
-                ...failure,
-                ruleIndex: index,
-                rule,
-            };
-        })
-    ).filter(check.isTruthy);
+    const reviewersToAdd = removeDuplicates(
+        ruleResults.flatMap((ruleResult) => ruleResult.reviewersToAdd),
+    );
+    const heldReviewers = reviewersToAdd.filter((reviewer) => {
+        return isReviewerHeld({
+            reviewer,
+            reviewOrder: config.reviewOrder || [],
+            reviewRules: config.reviewRules || [],
+            author: context.author,
+            reviews,
+            reviewersToAdd,
+        });
+    });
+    const reviewersToRequest = reviewersToAdd.filter(
+        (reviewer) => !heldReviewers.includes(reviewer),
+    );
+
+    if (heldReviewers.length) {
+        log.faint(
+            `Waiting on other approvals before adding reviewers: ${joinWithFinalConjunction(heldReviewers, 'and')}`,
+        );
+    }
+
+    if (reviewersToRequest.length) {
+        log.faint(`Adding reviewers: ${joinWithFinalConjunction(reviewersToRequest, 'and')}`);
+        await octokit.rest.pulls.requestReviewers({
+            ...repo,
+            pull_number: pullRequest.number,
+            reviewers: reviewersToRequest,
+        });
+    }
+
+    const failedRules = ruleResults
+        .filter((ruleResult) => ruleResult.failureReason)
+        .map((ruleResult) => omitObjectKeys(ruleResult, ['reviewersToAdd']));
 
     /** Wait for logging to finish? Cause GitHub Actions jumbles them all up. */
     await wait({
@@ -112,85 +145,96 @@ export async function requireReviewers({
     log.success('All review rules have passed.');
 }
 
-async function checkReviewRule({
+/**
+ * Whether the reviewer must wait to be added because a `reviewOrder` entry for them names someone
+ * on the pull request who hasn't approved yet, either themselves or through one of their backups.
+ */
+function isReviewerHeld({
+    reviewer,
+    reviewOrder,
+    reviewRules,
+    author,
+    reviews,
+    reviewersToAdd,
+}: Readonly<{
+    reviewer: string;
+    reviewOrder: Readonly<NonNullable<PullRequestVirConfig['reviewOrder']>>;
+    reviewRules: ReadonlyArray<Readonly<ReviewRule>>;
+    author: string;
+    reviews: Readonly<PullRequestReviews>;
+    reviewersToAdd: ReadonlyArray<string>;
+}>) {
+    return reviewOrder.some((entry) => {
+        return (
+            ensureArray(entry.reviewer).includes(reviewer) &&
+            (!entry.authors?.length || entry.authors.includes(author)) &&
+            entry.waitFor.some((waitForUser) => {
+                const approvers = [
+                    waitForUser,
+                    ...reviewRules
+                        .flatMap((rule) => {
+                            return determineReviewerSpots(resolveRule(rule, author), author);
+                        })
+                        .filter((spot) => spot.user === waitForUser)
+                        .flatMap((spot) => spot.reviewers),
+                ];
+
+                return (
+                    waitForUser !== reviewer &&
+                    (waitForUser in reviews || reviewersToAdd.includes(waitForUser)) &&
+                    !approvers.some((approver) => reviews[approver])
+                );
+            })
+        );
+    });
+}
+
+function checkReviewRule({
     reviews,
     rawRule,
-    octokit,
-    pullRequest,
-    repo,
     context,
     ruleIndex,
 }: {
     reviews: Readonly<PullRequestReviews>;
     rawRule: Readonly<ReviewRule>;
-    octokit: Readonly<
-        SelectFrom<
-            Octokit,
-            {
-                rest: {
-                    pulls: {
-                        requestReviewers: true;
-                    };
-                };
-            }
-        >
-    >;
-    pullRequest: Readonly<
-        SelectFrom<
-            GithubPullRequest,
-            {
-                number: true;
-                user: {
-                    login: true;
-                };
-            }
-        >
-    >;
-    repo: Readonly<GithubRepo>;
     context: ReviewRuleContext;
     ruleIndex: number;
-}): Promise<undefined | {failureReason: string}> {
+}): {
+    failureReason?: string | undefined;
+    reviewersToAdd: string[];
+} {
     const rule = resolveRule(rawRule, context.author);
 
     if (!rule.users || !check.isLengthAtLeast(rule.users, 1)) {
         log.warning(`No users for rule at index '${ruleIndex}'`);
-        return undefined;
-    } else if (!isAppliesToMatched(rule, context.assignees)) {
-        /** Ignore this rule because none of the pull request's assignees matches `appliesTo`. */
-        return undefined;
+        return {
+            reviewersToAdd: [],
+        };
     } else if (rule.users.length === 1 && context.author && rule.users[0] === context.author) {
         log.faint('Ignoring rule because the author is the only rule user.');
         logJson(rule, 'faint');
-        return undefined;
-    } else if (isCodeOwnsMatched(rule, context.codeOwners) || isFallbackActive(rule, context)) {
-        const notRequested = determineReviewerSpots(rule, context.author)
-            .map((spot) => spot.user)
-            .filter((user) => !(user in reviews));
-
-        if (rule.autoAdd && notRequested.length) {
-            log.faint(`Adding reviewers: ${joinWithFinalConjunction(notRequested, 'and')}`);
-            await octokit.rest.pulls.requestReviewers({
-                ...repo,
-                pull_number: pullRequest.number,
-                reviewers: notRequested,
-            });
-        }
-
-        const failureReason = describeMissingApprovals({
-            rule,
-            reviews,
-            author: context.author,
-        });
-
-        if (failureReason) {
-            return {
-                failureReason,
-            };
-        }
-
-        return undefined;
+        return {
+            reviewersToAdd: [],
+        };
+    } else if (
+        isAppliesToMatched(rule, context.assignees) &&
+        (isCodeOwnsMatched(rule, context.codeOwners) || isFallbackActive(rule, context))
+    ) {
+        return {
+            reviewersToAdd: rule.autoAdd
+                ? determineReviewerSpots(rule, context.author)
+                      .map((spot) => spot.user)
+                      .filter((user) => !(user in reviews))
+                : [],
+            failureReason: describeMissingApprovals({
+                rule,
+                reviews,
+                author: context.author,
+            }),
+        };
     } else {
-        /** Ignore this rule because its `codeOwns` field is not matched and it is not a fallback. */
-        return undefined;
+        return {
+            reviewersToAdd: [],
+        };
     }
 }
