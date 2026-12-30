@@ -92,6 +92,9 @@ type docs: https://electrovir.github.io/pull-request-vir
             steps:
                 # pull-request-vir runs git commands in the checkout, including a fetch, so keep its default credentials
                 - uses: actions/checkout@v4.1.1
+                  with:
+                      # full history, so pull-request-vir can find where the pull request branched off
+                      fetch-depth: 0
                 - uses: electrovir/pull-request-vir@latest
                   with:
                       config_file: relative/path/to/config.ts
