@@ -12,6 +12,7 @@ import {simpleGit} from 'simple-git';
 import {type ScriptParams} from '../config/config.js';
 import {type GithubPullRequest} from '../data/github.js';
 import {getCompleteReviewStatus} from '../data/reviews.js';
+import {checkoutDefaultBranch} from '../services/checkout-default-branch.js';
 import {fetchGithubPullRequest} from '../services/fetch-github-pull-request.js';
 import {SilentError} from '../silent.error.js';
 import {clearPreviousRuns} from '../util/clear-previous-runs.js';
@@ -59,8 +60,6 @@ async function runAction() {
             workflowName,
         });
 
-        const config = await loadConfig(repoDir);
-
         const pullRequest: GithubPullRequest | undefined = await fetchGithubPullRequest(
             octokit,
             branchName,
@@ -71,6 +70,15 @@ async function runAction() {
         } else {
             throw new Error(`No pull request found for branch '${branchName}'`);
         }
+
+        const git = simpleGit(repoDir);
+
+        const config = await loadConfig(
+            await checkoutDefaultBranch({
+                defaultBranch: pullRequest.base.repo.default_branch,
+                git,
+            }),
+        );
 
         if (config.ignoreDraft && pullRequest.draft) {
             throw new Error('Aborting checks because Pull Request is a draft.');
@@ -83,7 +91,6 @@ async function runAction() {
         });
         log.faint('current approvals');
         logJson(reviews, 'faint');
-        const git = simpleGit(repoDir);
 
         const mergeBase = (
             await git.raw([

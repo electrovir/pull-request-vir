@@ -5,7 +5,7 @@ branding:
     color: 'blue'
 inputs:
     config_file:
-        description: 'TypeScript config file'
+        description: 'TypeScript config file, read from the default branch'
         required: true
     token:
         description: 'Token used to access the repo with'

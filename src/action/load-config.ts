@@ -25,9 +25,9 @@ import {
 } from '../config/config.js';
 import {logJson} from '../util/log-json.js';
 
-export async function loadConfig(repoDir: string): Promise<PullRequestVirConfig> {
+export async function loadConfig(configRootDir: string): Promise<PullRequestVirConfig> {
     const configPath = join(
-        repoDir,
+        configRootDir,
         getInput('config_file', {
             trimWhitespace: true,
         }) || './configs/pull-request-vir.config.ts',

@@ -82,11 +82,11 @@ type docs: https://electrovir.github.io/pull-request-vir
         merge-checks:
             runs-on: ubuntu-latest
             steps:
-                # pull-request-vir needs the repo checked out so it can read your config
+                # pull-request-vir runs git commands in the checkout, including a fetch, so keep its default credentials
                 - uses: actions/checkout@v4.1.1
                 - uses: electrovir/pull-request-vir@latest
                   with:
                       config_file: relative/path/to/config.ts
     ```
 
-4.  Push to GitHub and watch the magic.
+4.  Merge the config into your repo's default branch and watch the magic. The config, and every file it imports, is always read from the default branch, not from the pull request being checked, so config changes only take effect once they're merged. The config can't import npm packages, except for type imports. A pull request can still edit the workflow file itself (GitHub runs the pull request's copy of it), so protect `.github/workflows/` with code owners.
