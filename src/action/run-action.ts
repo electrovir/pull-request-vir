@@ -1,4 +1,5 @@
-import {check} from '@augment-vir/assert';
+import {context as githubContext} from '@actions/github';
+import {assertWrap, check} from '@augment-vir/assert';
 import {
     awaitedBlockingMap,
     awaitedForEach,
@@ -13,7 +14,6 @@ import {type ScriptParams} from '../config/config.js';
 import {type GithubPullRequest} from '../data/github.js';
 import {getCompleteReviewStatus} from '../data/reviews.js';
 import {checkoutDefaultBranch} from '../services/checkout-default-branch.js';
-import {fetchGithubPullRequest} from '../services/fetch-github-pull-request.js';
 import {SilentError} from '../silent.error.js';
 import {clearPreviousRuns} from '../util/clear-previous-runs.js';
 import {extractEnvVars} from '../util/extract-env-vars.js';
@@ -60,16 +60,17 @@ async function runAction() {
             workflowName,
         });
 
-        const pullRequest: GithubPullRequest | undefined = await fetchGithubPullRequest(
-            octokit,
-            branchName,
-        );
+        const pullRequest: GithubPullRequest = (
+            await octokit.rest.pulls.get({
+                ...repo,
+                pull_number: assertWrap.isDefined(
+                    githubContext.payload.pull_request?.number,
+                    'Missing pull request number.',
+                ),
+            })
+        ).data;
 
-        if (pullRequest) {
-            log.faint(`Using pull request #${pullRequest.number}: ${pullRequest.title}`);
-        } else {
-            throw new Error(`No pull request found for branch '${branchName}'`);
-        }
+        log.faint(`Using pull request #${pullRequest.number}: ${pullRequest.title}`);
 
         const git = simpleGit(repoDir);
 

@@ -61,7 +61,7 @@ export async function updatePullRequestBody({
 
     const newBody = config.insertCodeOwners
         ? determineNewPullRequestBody({
-              author: pullRequest.user?.login,
+              author: pullRequest.user.login,
               body: bodyWithPrimaryReviewers,
               codeOwners,
               pullRequestUrl: pullRequest.html_url,

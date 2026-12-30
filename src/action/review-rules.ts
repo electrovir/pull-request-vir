@@ -44,7 +44,7 @@ export function determineReviewRuleContext({
     reviews,
     codeOwners,
 }: ReviewRuleContextParams): ReviewRuleContext {
-    const author = pullRequest.user?.login || '';
+    const author = pullRequest.user.login;
     /**
      * `autoAssignAuthor` assigns the author to a pull request that has no assignees, but that
      * happens through the API and isn't reflected in this already-fetched pull request. Mirror its

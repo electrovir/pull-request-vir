@@ -14,9 +14,7 @@ export type Octokit = ReturnType<typeof getOctokit>;
  *
  * @category Shape
  */
-export type GithubPullRequest = Awaited<
-    ReturnType<Octokit['rest']['pulls']['list']>
->['data'][number];
+export type GithubPullRequest = Awaited<ReturnType<Octokit['rest']['pulls']['get']>>['data'];
 
 /**
  * An individual GitHub user.

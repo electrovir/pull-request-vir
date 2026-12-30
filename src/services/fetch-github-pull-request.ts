@@ -1,10 +1,7 @@
 import {context as githubContext} from '@actions/github';
-import {type GithubPullRequest, type Octokit} from '../data/github.js';
+import {type Octokit} from '../data/github.js';
 
-export async function fetchGithubPullRequest(
-    octokit: Readonly<Octokit>,
-    branchName: string,
-): Promise<GithubPullRequest | undefined> {
+export async function fetchGithubPullRequest(octokit: Readonly<Octokit>, branchName: string) {
     return (
         await octokit.rest.pulls.list({
             ...githubContext.repo,

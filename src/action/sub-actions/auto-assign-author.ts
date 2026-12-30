@@ -8,10 +8,6 @@ export async function autoAssignAuthor({config, octokit, pullRequest, repo}: Scr
     } else if (pullRequest.assignees?.length) {
         log.success('The pull request already has assignees, skipping auto assignment.');
         return;
-    } else if (!pullRequest.user) {
-        throw new Error(
-            `No user associated with pull request #${pullRequest.number}, cannot auto assign.`,
-        );
     } else if (pullRequest.user.type.toLowerCase() === 'bot') {
         log.success('The pull request author is a bot, skipping auto assignment.');
         return;
