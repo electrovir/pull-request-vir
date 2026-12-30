@@ -36,20 +36,16 @@ export async function loadConfig(configRootDir: string): Promise<PullRequestVirC
 
     log.faint(`Loading config at '${configPath}'`);
 
-    const shouldLoadConfig = existsSync(configPath);
-
-    if (!shouldLoadConfig) {
-        log.warning('Config does not exist. Using default values.');
+    if (!existsSync(configPath)) {
+        throw new Error(`Config file '${configPath}' does not exist on the default branch.`);
     }
 
     const config = sanitizeConfig(
-        shouldLoadConfig
-            ? await validateConfig(
-                  await parseConfigContents({
-                      configPath,
-                  }),
-              )
-            : {},
+        await validateConfig(
+            await parseConfigContents({
+                configPath,
+            }),
+        ),
     );
 
     log.faint('');

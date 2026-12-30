@@ -315,6 +315,20 @@ describe(loadConfig.name, () => {
             },
         },
     ]);
+
+    it('rejects a missing config file', async () => {
+        const repoDir = await mkdtemp(join(tmpdir(), 'pull-request-vir-'));
+
+        try {
+            await assert.throws(() => loadConfig(repoDir), {
+                matchMessage: 'does not exist on the default branch.',
+            });
+        } finally {
+            await rm(repoDir, {
+                recursive: true,
+            });
+        }
+    });
 });
 
 describe(findUnknownBackupKeys.name, () => {
