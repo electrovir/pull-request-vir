@@ -50,7 +50,10 @@ export function determineBodyWithPrimaryReviewers({
     if (primaryReviewerTriggerRegExp.test(bodyWithoutBlock)) {
         return body;
     } else if (primaryReviewers.length) {
-        /** The blank line after the usernames terminates the list for review-vir's description parser. */
+        /**
+         * The blank line after the usernames terminates the list for review-vir's description
+         * parser.
+         */
         return [
             [
                 primaryReviewersComments.start,
