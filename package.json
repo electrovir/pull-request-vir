@@ -1,6 +1,6 @@
 {
     "name": "pull-request-vir",
-    "version": "3.0.0",
+    "version": "3.0.1",
     "description": "GitHub Action for pull requests",
     "keywords": [
         "github",

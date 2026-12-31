@@ -275,10 +275,9 @@ export const pullRequestVirConfigShape = defineShape({
      *   its reviewer submits a review, so a `waitFor` user who was added by hand, isn't in an
      *   `autoAdd` rule, and only leaves comments stops holding the reviewer.
      * - An approval from one of a `waitFor` user's `backups` counts as theirs.
-     * - A reviewer never waits for themselves, so `reviewer: ['a', 'b']` with `waitFor: ['a']` means
+     * - A reviewer never waits for themselves, so `reviewers: ['a', 'b']` with `waitFor: ['a']` means
      *   only `'b'` waits.
      * - A reviewer who's already been requested is left alone.
-     * - `reviewer` takes one username or a list of them.
      * - `authors` limits an entry to pull requests opened by those users. If omitted or empty, the
      *   entry applies to all pull requests.
      *
@@ -290,7 +289,7 @@ export const pullRequestVirConfigShape = defineShape({
      *     {
      *         authors: ['junior-dev'],
      *         waitFor: ['reviewer-a'],
-     *         reviewer: 'reviewer-b',
+     *         reviewers: ['reviewer-b'],
      *     },
      * ];
      * ```
@@ -299,7 +298,7 @@ export const pullRequestVirConfigShape = defineShape({
         {
             authors: optionalShape([nonEmptyStringShape()]),
             waitFor: [nonEmptyStringShape()],
-            reviewer: unionShape(nonEmptyStringShape(), [nonEmptyStringShape()]),
+            reviewers: [nonEmptyStringShape()],
         },
     ]),
     /**

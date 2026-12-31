@@ -521,7 +521,7 @@ describe(requireReviewers.name, () => {
                     ],
                     reviewOrder: [
                         {
-                            reviewer: [
+                            reviewers: [
                                 'other',
                                 'second',
                             ],
@@ -533,7 +533,9 @@ describe(requireReviewers.name, () => {
                             ],
                         },
                         {
-                            reviewer: 'lead',
+                            reviewers: [
+                                'lead',
+                            ],
                             waitFor: [
                                 'second',
                             ],
@@ -669,7 +671,9 @@ describe(requireReviewers.name, () => {
                             waitFor: [
                                 'lead',
                             ],
-                            reviewer: 'second',
+                            reviewers: [
+                                'second',
+                            ],
                         },
                     ],
                     reviews: {},
@@ -697,7 +701,9 @@ describe(requireReviewers.name, () => {
                             waitFor: [
                                 'lead',
                             ],
-                            reviewer: 'second',
+                            reviewers: [
+                                'second',
+                            ],
                         },
                     ],
                     reviews: {},
@@ -727,7 +733,9 @@ describe(requireReviewers.name, () => {
                                 'lead',
                                 'other',
                             ],
-                            reviewer: 'second',
+                            reviewers: [
+                                'second',
+                            ],
                         },
                     ],
                     reviews: {
@@ -764,7 +772,9 @@ describe(requireReviewers.name, () => {
                             waitFor: [
                                 'lead',
                             ],
-                            reviewer: 'second',
+                            reviewers: [
+                                'second',
+                            ],
                         },
                     ],
                     reviews: {
@@ -795,7 +805,7 @@ describe(requireReviewers.name, () => {
                             waitFor: [
                                 'lead',
                             ],
-                            reviewer: [
+                            reviewers: [
                                 'lead',
                                 'second',
                             ],

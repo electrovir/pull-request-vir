@@ -1,7 +1,6 @@
 import {getInput} from '@actions/core';
 import {check} from '@augment-vir/assert';
 import {
-    ensureArray,
     getObjectTypedKeys,
     getObjectTypedValues,
     log,
@@ -199,7 +198,7 @@ export function findUnknownReviewOrderReviewers({
 
     return removeDuplicates(
         (reviewOrder || [])
-            .flatMap((entry) => ensureArray(entry.reviewer))
+            .flatMap((entry) => entry.reviewers)
             .filter((reviewer) => !users.includes(reviewer)),
     );
 }
@@ -228,7 +227,7 @@ export function findReviewOrderLoopAuthors({
                     );
                 })
                 .flatMap((entry) => {
-                    return ensureArray(entry.reviewer).flatMap((reviewer) => {
+                    return entry.reviewers.flatMap((reviewer) => {
                         return (
                             entry.waitFor
                                 /** A reviewer never waits for themselves. */

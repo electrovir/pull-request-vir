@@ -1,6 +1,5 @@
 import {check} from '@augment-vir/assert';
 import {
-    ensureArray,
     joinWithFinalConjunction,
     log,
     omitObjectKeys,
@@ -166,7 +165,7 @@ function isReviewerHeld({
 }>) {
     return reviewOrder.some((entry) => {
         return (
-            ensureArray(entry.reviewer).includes(reviewer) &&
+            entry.reviewers.includes(reviewer) &&
             (!entry.authors?.length || entry.authors.includes(author)) &&
             entry.waitFor.some((waitForUser) => {
                 const approvers = [

@@ -403,7 +403,7 @@ describe(findUnknownReviewOrderReviewers.name, () => {
                         waitFor: [
                             'not-a-user',
                         ],
-                        reviewer: [
+                        reviewers: [
                             'a',
                             'b',
                             'c',
@@ -428,7 +428,9 @@ describe(findReviewOrderLoopAuthors.name, () => {
                         waitFor: [
                             'a',
                         ],
-                        reviewer: 'b',
+                        reviewers: [
+                            'b',
+                        ],
                     },
                     {
                         authors: [
@@ -437,13 +439,17 @@ describe(findReviewOrderLoopAuthors.name, () => {
                         waitFor: [
                             'b',
                         ],
-                        reviewer: 'c',
+                        reviewers: [
+                            'c',
+                        ],
                     },
                     {
                         waitFor: [
                             'c',
                         ],
-                        reviewer: 'a',
+                        reviewers: [
+                            'a',
+                        ],
                     },
                 ],
             },
@@ -462,7 +468,7 @@ describe(findReviewOrderLoopAuthors.name, () => {
                         waitFor: [
                             'a',
                         ],
-                        reviewer: [
+                        reviewers: [
                             'a',
                             'b',
                         ],
@@ -474,7 +480,9 @@ describe(findReviewOrderLoopAuthors.name, () => {
                         waitFor: [
                             'b',
                         ],
-                        reviewer: 'a',
+                        reviewers: [
+                            'a',
+                        ],
                     },
                 ],
             },
@@ -488,13 +496,17 @@ describe(findReviewOrderLoopAuthors.name, () => {
                         waitFor: [
                             'a',
                         ],
-                        reviewer: 'b',
+                        reviewers: [
+                            'b',
+                        ],
                     },
                     {
                         waitFor: [
                             'b',
                         ],
-                        reviewer: 'a',
+                        reviewers: [
+                            'a',
+                        ],
                     },
                 ],
             },
